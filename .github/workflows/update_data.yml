@@ -1,0 +1,42 @@
+name: Update air quality data
+
+on:
+  schedule:
+    - cron: "0 1,13 * * *"     # twice a day (01:00 and 13:00 UTC)
+  workflow_dispatch:           # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write              # needed so the workflow can commit the new data
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run offline tests
+        run: python -m unittest discover -s tests
+
+      - name: Fetch the latest air quality data
+        run: python src/fetch_aqi.py --past-days 2
+
+      - name: Export CSV files for Power BI
+        run: python src/export_for_powerbi.py
+
+      - name: Commit the updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/air_quality.db powerbi/*.csv
+          git diff --cached --quiet || git commit -m "Update air quality data"
+          git pull --rebase
+          git push
